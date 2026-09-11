@@ -45,7 +45,7 @@ class MAPFCoordinator:
     - determines start locations from committed locations or agent states
     - determines correct destination
     - converts stationary agents to obstacles
-    - calls MAPFSolverABC
+    - calls MAPFSolverBase
     """
 
     def __init__(self, context: MultiAgentContext, solver: MAPFSolverBase):
