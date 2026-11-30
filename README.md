@@ -137,8 +137,7 @@ res_pybullet_sim --named P_0_0 P_2_0 --map src/res_mapf/res_mapf/examples/basic_
 **2. Run the example script.** In the *project environment*, run the example:
 
 ```bash
-cd src/res_mapf/res_mapf/examples/basic_grid
-python3 example.py basic_grid.lif.json
+python3 src/res_mapf/res_mapf/examples/basic_grid/example.py
 ```
 
 ### Demonstration with ROS 2 nodes
@@ -275,7 +274,7 @@ Custom messages defined in [`res_ros2_msgs`](res_ros2_msgs/msg):
    - A `SharedMemoryAgent` [example](packages/res_plan_execution/src/res_plan_execution/robot_controllers/shared_memory_agent_controller/agent_shmd_controller.py)
      is provided, which communicates commands and completion status by writing to a
      [SharedMemoryDict](https://github.com/luizalabs/shared-memory-dict).
-2. Implement the `MAPFSolverABC` interface using a classical MAPF solver.
+2. Implement the `MAPFSolverBase` interface using a classical MAPF solver.
 
 ---
 
