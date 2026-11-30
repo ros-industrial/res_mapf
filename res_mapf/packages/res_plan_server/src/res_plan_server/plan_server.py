@@ -459,9 +459,7 @@ class PlanServer:
             self._plan_final_waypoints.pop(plan_id, None)
 
             if task_id is not None:
-                self.logger.info(
-                    "Robot %s completed task %s", robot_id, plan_id
-                )
+                self.logger.info("Robot %s completed task %s", robot_id, plan_id)
                 self.context.on_completed(robot_id, plan_id)
                 self._publish_status(task_id, robot_id, TaskStatus.COMPLETED)
 
