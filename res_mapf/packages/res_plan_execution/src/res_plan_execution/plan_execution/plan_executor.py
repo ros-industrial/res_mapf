@@ -21,6 +21,7 @@ from typing import Callable, Optional
 
 from res_mapf_planning.mapf_solve.mapf_solver_base import Location
 from res_mapf_planning.traffic_dependencies.models.plan import Plan
+from res_mapf_planning.traffic_dependencies.models.plan_id import PlanId
 from res_plan_execution.plan_execution.dependency_manager import DependencyManager
 from res_plan_execution.plan_execution.transport.executor_base_transport import (
     ExecutorBaseTransport,
@@ -33,9 +34,20 @@ from res_plan_server.task_status import TaskStatus, TaskStatusUpdate
 from res_plan_server.transport.transport_messages import (
     CommittedLocationsResponseMsg,
     ParticipantDiscoveryMsg,
+    PlanErrorCode,
+    PlanErrorMsg,
+    PlanIdMsg,
     PlanProgressMsg,
     RobotOnboardMsg,
 )
+
+
+def _to_plan_id_msg(plan_id: PlanId) -> PlanIdMsg:
+    return PlanIdMsg(
+        destination_session=str(plan_id.destination_session),
+        plan_version=plan_id.plan_version,
+    )
+
 
 logger = logging.getLogger("plan_executor")
 logging.basicConfig(
@@ -63,6 +75,7 @@ class PlanExecutor:
         self._dm = dependency_manager
 
         self._subscribed_participants: set[str] = set()
+        self._participants_lock = threading.Lock()
 
         self._message_queue: queue.Queue = queue.Queue()
         self._stop_event = threading.Event()
@@ -76,15 +89,19 @@ class PlanExecutor:
             self._on_committed_locations_request
         )
 
+        self._robot_controller.set_failure_callback(self._queue_robot_failure)
+
     def _on_robot_onboard(self, message: RobotOnboardMsg) -> None:
-        if message.robot_id not in self._subscribed_participants:
-            self._subscribed_participants.update(message.robot_id)
-            self._subscribe_to_participant(message.robot_id)
+        with self._participants_lock:
+            if message.robot_id in self._subscribed_participants:
+                return
+            self._subscribed_participants.add(message.robot_id)
+        self._subscribe_to_participant(message.robot_id)
 
     def _on_participant_discovery(self, message: ParticipantDiscoveryMsg) -> None:
-        incoming = set(message.participants)
-        new_participants = incoming - self._subscribed_participants
-        self._subscribed_participants.update(new_participants)
+        with self._participants_lock:
+            new_participants = set(message.participants) - self._subscribed_participants
+            self._subscribed_participants.update(new_participants)
         for participant_id in new_participants:
             self._subscribe_to_participant(participant_id)
 
@@ -101,6 +118,11 @@ class PlanExecutor:
 
     def _on_committed_locations_request(self, request_id: str) -> None:
         self._message_queue.put(("committed_locations_request", request_id))
+
+    def _queue_robot_failure(
+        self, robot_id: str, error_code: PlanErrorCode, message: str
+    ) -> None:
+        self._message_queue.put(("error", robot_id, error_code, message))
 
     def start(self) -> None:
         self._thread.start()
@@ -141,8 +163,8 @@ class PlanExecutor:
                 self._handle_resume(robot_ids)
 
             elif msg_type == "error":
-                _, robot_id, reason = msg
-                self._handle_error(robot_id, reason)
+                _, robot_id, error_code, reason = msg
+                self._handle_error(robot_id, error_code, reason)
 
             else:
                 logger.warning("Unknown message msg_type: %s", msg_type)
@@ -163,10 +185,12 @@ class PlanExecutor:
             if not waypoints:
                 continue
 
+            task_id = self._dm.get_task_id(robot_id) or ""
             waypoints_with_callbacks = [
                 WaypointWithCallback(
                     location=Location(name=wp.name, x=wp.position[0], y=wp.position[1]),
                     on_reached=self._make_reached_callback(robot_id, i),
+                    task_id=task_id,
                 )
                 for i, wp in waypoints
             ]
@@ -246,11 +270,25 @@ class PlanExecutor:
     def _handle_resume(self, robot_ids: set[str]) -> None:
         logger.warning("Pause/resume is not implemented.")
 
-    def _handle_error(self, robot_id: str, reason: str) -> None:
+    def _handle_error(
+        self, robot_id: str, error_code: PlanErrorCode, reason: str
+    ) -> None:
+        state = self._dm.get_plan_state(robot_id)
         task_id = self._dm.get_task_id(robot_id)
+        plan_id = state.plan.plan_id if state is not None else None
+
         self._dm.on_plan_failed(robot_id)
         self._publish_task_status(task_id, robot_id, TaskStatus.FAILED, reason=reason)
-        self._transport.publish_plan_error(robot_id, reason)
+
+        if plan_id is not None:
+            self._transport.publish_plan_error(
+                robot_id,
+                PlanErrorMsg(
+                    plan_id=_to_plan_id_msg(plan_id),
+                    error_code=error_code,
+                    details=reason,
+                ),
+            )
         logger.error("Robot %s error: %s", robot_id, reason)
 
     # Task completion
@@ -271,7 +309,7 @@ class PlanExecutor:
         self._transport.publish_progress(
             robot_id,
             PlanProgressMsg(
-                plan_id=state.plan.plan_id,
+                plan_id=_to_plan_id_msg(state.plan.plan_id),
                 reached_waypoint=state.current_waypoint,
                 target_waypoint=state.latest_enqueued,
             ),

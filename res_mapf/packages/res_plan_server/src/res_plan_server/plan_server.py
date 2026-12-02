@@ -20,7 +20,7 @@ import threading
 import time
 from itertools import count
 from typing import Dict, Iterable, Iterator, Optional, Tuple
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from res_mapf_planning.mapf_solve.exceptions import MapfSolverError
 from res_mapf_planning.planning.mapf_coordinator import MAPFCoordinator, PlanningError
@@ -36,10 +36,22 @@ from res_plan_server.transport.server_base_transport import ServerBaseTransport
 from res_plan_server.transport.transport_messages import (
     CommittedLocationsResponseMsg,
     ParticipantDiscoveryMsg,
+    PlanErrorMsg,
+    PlanIdMsg,
     PlanProgressMsg,
     RobotOnboardMsg,
     TaskRequestMsg,
 )
+
+
+def _plan_id_from_msg(msg: PlanIdMsg) -> PlanId:
+    """Converts the wire-format PlanIdMsg (destination_session as str) into the
+    domain PlanId (destination_session as UUID) used to key
+    """
+    return PlanId(
+        destination_session=UUID(msg.destination_session),
+        plan_version=msg.plan_version,
+    )
 
 
 class PlanServer:
@@ -133,7 +145,9 @@ class PlanServer:
         )
         self._transport.subscribe_plan_error(
             participant_id,
-            lambda payload, id=participant_id: self._on_plan_error(id, payload),
+            lambda plan_error_msg, id=participant_id: self._on_plan_error(
+                id, plan_error_msg
+            ),
         )
         self.logger.info(
             "Subscribed to task requests, progress, and errors for %s", participant_id
@@ -406,9 +420,10 @@ class PlanServer:
         return plan_id
 
     def _on_progress(self, robot_id: str, payload: PlanProgressMsg) -> None:
+        plan_id = _plan_id_from_msg(payload.plan_id)
         progress = Progress(
             progress=0.0,
-            plan_id=payload.plan_id,
+            plan_id=plan_id,
             reached_waypoint=payload.reached_waypoint,
             target_waypoint=payload.target_waypoint,
         )
@@ -417,7 +432,7 @@ class PlanServer:
         self.logger.debug("plan final waypoints: %s", str(self._plan_final_waypoints))
 
         with self._lock:
-            final_waypoint = self._plan_final_waypoints.get(progress.plan_id)
+            final_waypoint = self._plan_final_waypoints.get(plan_id)
 
             if final_waypoint is None:
                 return
@@ -432,7 +447,7 @@ class PlanServer:
                 (
                     tid
                     for tid, pid in self._task_id_to_plan_id.items()
-                    if pid == progress.plan_id
+                    if pid == plan_id
                 ),
                 None,
             )
@@ -441,22 +456,21 @@ class PlanServer:
             self._robot_to_plan_id.pop(
                 robot_id, None
             )  # Plan Executor assumes that new UUIDs are given on task completion.
-            self._plan_final_waypoints.pop(progress.plan_id, None)
+            self._plan_final_waypoints.pop(plan_id, None)
 
             if task_id is not None:
-                self.logger.info(
-                    "Robot %s completed task %s", robot_id, progress.plan_id
-                )
-                self.context.on_completed(robot_id, progress.plan_id)
+                self.logger.info("Robot %s completed task %s", robot_id, plan_id)
+                self.context.on_completed(robot_id, plan_id)
                 self._publish_status(task_id, robot_id, TaskStatus.COMPLETED)
 
-    def _on_plan_error(self, robot_id: str, payload: dict) -> None:
-        """ """
+    def _on_plan_error(self, robot_id: str, plan_error_msg: PlanErrorMsg) -> None:
         task_id = None
+        plan_id = None
         with self._lock:
             for tid, pid in list(self._task_id_to_plan_id.items()):
                 if pid in self._plan_final_waypoints:
                     task_id = tid
+                    plan_id = pid
                     self._plan_final_waypoints.pop(pid, None)
                     self._task_id_to_plan_id.pop(tid, None)
                     break
@@ -466,14 +480,14 @@ class PlanServer:
                 "Robot %s failed task %s: %s",
                 robot_id,
                 task_id,
-                payload.get("reason"),
+                plan_error_msg.details,
             )
-            self.context.on_failed(robot_id, task_id)
+            self.context.on_failed(robot_id, plan_id)
             self._publish_status(
                 task_id=task_id,
                 robot_id=robot_id,
                 status=TaskStatus.FAILED,
-                reason=payload.get("reason"),
+                reason=plan_error_msg.details,
             )
 
     def _next_request_id(self) -> str:
