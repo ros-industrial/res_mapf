@@ -2,8 +2,8 @@
 Changelog for package res_mapf
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+0.1.0 (2026-12-04)
+------------------
 * feat(res_mapf): add initial structured plan error handling, failure callbacks, and ID mismatch fixes (`#14 <https://github.com/ros-industrial/res_mapf/pull/14>`_)
 * chore: add change logs (`#9 <https://github.com/ros-industrial/res_mapf/pull/9>`_)
 * feat: load lif file and integrate with cbs (`#5 <https://github.com/ros-industrial/res_mapf/pull/5>`_)
