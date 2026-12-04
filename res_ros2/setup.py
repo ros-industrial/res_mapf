@@ -30,8 +30,8 @@ setup(
     zip_safe=True,
     maintainer="Tan Chian Fern",
     maintainer_email="tan_chian_fern@a-star.edu.sg",
-    description="TODO: Package description",
-    license="TODO: License declaration",
+    description="ROS 2 package for RES",
+    license="Apache-2.0",
     tests_require=["pytest"],
     entry_points={
         "console_scripts": [

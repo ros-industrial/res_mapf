@@ -3,9 +3,9 @@
 <package format="3">
   <name>res_ros2</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
+  <description>ROS 2 package for RES</description>
   <maintainer email="tan_chian_fern@a-star.edu.sg">Tan Chian Fern</maintainer>
-  <license>Apache License 2.0</license>
+  <license>Apache-2.0</license>
 
   <build_depend>res_ros2_msgs</build_depend>
   <exec_depend>res_ros2_msgs</exec_depend>
