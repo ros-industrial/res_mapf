@@ -98,3 +98,39 @@ def test_scenarios(
     show_animations = False  # Set to True to visualise with GUI.
     if show_animations:
         animation.show()
+
+
+@pytest.mark.timeout(2)
+@pytest.mark.parametrize(
+    "agents, obstacles",
+    [
+        #   +---+---+---+---+---+
+        # 4 |   |   |   | # | a |
+        #   +---+---+---+---+---+
+        # 3 |   |   |   |   | # |
+        #   +---+---+---+---+---+
+        # 2 |   |   |   |   |   |
+        #   +---+---+---+---+---+
+        # 1 |   |   |   |   |   |
+        #   +---+---+---+---+---+
+        # 0 | A |   |   |   |   |
+        #   +---+---+---+---+---+
+        #     0   1   2   3   4
+        (
+            [{"start": (0, 0), "goal": (4, 4), "name": "A"}],
+            [(3, 4), (4, 3)],
+        ),
+        # The goal itself is an obstacle.
+        (
+            [{"start": (0, 0), "goal": (4, 4), "name": "A"}],
+            [(4, 4)],
+        ),
+    ],
+)
+def test_unreachable_goal_has_no_solution(
+    agents: Sequence[AgentContext],
+    obstacles: Sequence[Tuple[int, int]],
+) -> None:
+    env = Environment([5, 5], agents, obstacles)
+
+    assert CBS(env).search() == {}
