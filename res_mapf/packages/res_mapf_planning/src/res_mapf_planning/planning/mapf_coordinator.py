@@ -125,10 +125,12 @@ class MAPFCoordinator:
         all_obstacles = list(obstacles)
         for agent_id in stationary_agents:
             entry = context_agents.get(agent_id)
-            if entry and entry.goal_location:
-                all_obstacles.append(
-                    Obstacle(location=Location(name=entry.goal_location))
-                )
+            if entry is None:
+                continue
+            # Completing the task moves the goal to start_location (see on_completed).
+            location = entry.goal_location or entry.start_location
+            if location:
+                all_obstacles.append(Obstacle(location=Location(name=location)))
 
         # Check for duplicate goals
         goals: Dict[str, str] = {}
