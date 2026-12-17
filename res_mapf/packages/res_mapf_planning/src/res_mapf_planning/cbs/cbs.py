@@ -135,6 +135,7 @@ class Environment(object):
 
         self.constraints = Constraints()
         self.constraint_dict: Dict[str, Constraints] = {}
+        self.goal_reachable_by_agent: Dict[str, bool] = {}
 
         self.a_star = AStar(self)
 
@@ -247,6 +248,28 @@ class Environment(object):
             not in self.constraints.vertex_constraints
             and (state.location.x, state.location.y) not in self.obstacles
         )
+
+    def goal_reachable(self, agent_name: str) -> bool:
+        """Whether the map connects the agent's start and goal, ignoring time."""
+        if agent_name not in self.goal_reachable_by_agent:
+            start = self.agent_dict[agent_name]["start"].location
+            goal = self.agent_dict[agent_name]["goal"].location
+            obstacles = set(self.obstacles)
+            frontier = [(start.x, start.y)]
+            seen = set(frontier)
+            while frontier and (goal.x, goal.y) not in seen:
+                x, y = frontier.pop()
+                for cell in ((x, y + 1), (x, y - 1), (x - 1, y), (x + 1, y)):
+                    if (
+                        0 <= cell[0] < self.dimension[0]
+                        and 0 <= cell[1] < self.dimension[1]
+                        and cell not in obstacles
+                        and cell not in seen
+                    ):
+                        seen.add(cell)
+                        frontier.append(cell)
+            self.goal_reachable_by_agent[agent_name] = (goal.x, goal.y) in seen
+        return self.goal_reachable_by_agent[agent_name]
 
     def transition_valid(self, state_1: State, state_2: State) -> bool:
         return (

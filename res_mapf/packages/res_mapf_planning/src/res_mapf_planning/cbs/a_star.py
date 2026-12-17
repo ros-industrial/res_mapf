@@ -53,6 +53,10 @@ class AStar:
         low level search
         """
         initial_state = self.env.agent_dict[agent_name]["start"]
+        # An agent may wait, so the (time, location) states never run out: without a
+        # way to the goal on the map, the search below would not end.
+        if not self.env.goal_reachable(agent_name):
+            return None
         step_cost = 1
 
         closed_set: set["State"] = set()

@@ -16,7 +16,8 @@
 
 import pytest
 from res_map.grid.grid_utils import GridMap
-from res_mapf_planning.mapf_solve.mapf_solver_base import Location, MAPFAgent
+from res_mapf_planning.mapf_solve.exceptions import NoSolutionFound
+from res_mapf_planning.mapf_solve.mapf_solver_base import Location, MAPFAgent, Obstacle
 from res_mapf_planning.mapf_solve.models.models import SolverPlan
 from res_mapf_planning.mapf_solve.solvers.cbs_adapter import CBSAdapter
 
@@ -77,3 +78,22 @@ class TestCBSAdapter:
         plans = cbs_adapter.solve(agents, obstacles=[])
 
         assert all(isinstance(plan, SolverPlan) for plan in plans)
+
+    @pytest.mark.timeout(2)
+    def test_solve_unreachable_goal_raises_no_solution(
+        self, cbs_adapter: CBSAdapter
+    ) -> None:
+        # Both cells next to the goal are taken, e.g. by robots parked there.
+        agent = MAPFAgent(
+            task_id="test0",
+            agent_id="0",
+            start=Location(name="_cell_4_4"),
+            goal=Location(name="_cell_0_0"),
+        )
+        obstacles = [
+            Obstacle(location=Location(name="_cell_1_0")),
+            Obstacle(location=Location(name="_cell_0_1")),
+        ]
+
+        with pytest.raises(NoSolutionFound):
+            cbs_adapter.solve([agent], obstacles=obstacles)
